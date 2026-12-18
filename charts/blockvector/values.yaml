@@ -1,0 +1,152 @@
+# charts/blockvector/values.yaml - zero-bloat defaults
+#
+# BlockVector is a shared-nothing engine: one process owns one dataset + WAL.
+# Horizontal scale = shards, each an independent release with its own
+# persistence and SHARD_ID (never two writers on one dataset). replicaCount
+# exists for completeness but must stay 1 with a ReadWriteOnce volume.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: blockmaker/blockvector
+  tag: "v2.0.0"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# --- Engine configuration (Twelve-Factor env) --------------------------------
+config:
+  httpPort: 8080 # BLOCKVECTOR_PORT (must differ from 8080 only if a broker
+                 # shares this pod's network namespace; the optional PubSub
+                 # add-on runs as its own Deployment, so 8080 is fine)
+  dataDir: /app/data # BLOCKVECTOR_FILENAME = <dataDir>/blockvector.bin
+  dimensions: 1536 # multiple of 32, <= 4096, must match the dataset
+  maxVectors: 100000 # >0 live writable store; 0 = read-only mmap snapshot
+  logLevel: INFO # DEBUG | INFO | WARN | ERROR
+  logOutput: stderr # stderr | stdout
+  compactThreshold: 20 # percent of tombstones that triggers auto-compaction; 0 off
+  maxConns: 240
+  maxInflight: 64
+  nodeId: 0 # 0..255
+  metricsIntervalMs: 5000
+  walSyncMode: always # always | periodic | none
+  extraEnv: [] # [{name: FOO, value: "bar"}] appended verbatim
+
+# Shared-nothing topology. For N shards run N releases of this chart:
+#   --set shards.count=N --set shards.id=i  (each with its own persistence)
+shards:
+  count: 1
+  id: 0
+
+# --- Telemetry exporter -------------------------------------------------------
+telemetry:
+  mode: none # none | pubsub | concrete
+  pubsubAddress: "" # a.b.c.d:port; auto-derived when pubsub.enabled
+  pubsubTopic: bv.telemetry # <= 16 bytes (PubSub registry width)
+
+# --- Concrete SHM (optional sidecar + block map) ------------------------------
+# The sidecar shares the pod's /dev/shm emptyDir with BlockVector, so both
+# processes see the same /dev/shm/concrete.data (Kubernetes equivalent of the
+# compose shared volume). Enable `dataPlane` for Story 7.2/7.3 zero-copy
+# ingestion and search over "BVC2".
+concrete:
+  enabled: false
+  image:
+    repository: blockmaker/concrete
+    tag: "v2.0.0"
+    pullPolicy: IfNotPresent
+  port: 9090 # wake-up datagrams go to port + 1
+  shmPath: /dev/shm/concrete.data
+  shmSizeLimit: 64Mi
+  allowGridBlocks: false # blocks 48..63 belong to La Roca Grid otherwise
+  telemetryBlock: 1 # "BVM2" slot (only with telemetry.mode=concrete)
+  meshHost: "" # mesh mode only; empty = single-node sidecar
+  dataPlane:
+    enabled: false
+    cmdBlock: 2
+    payloadBase: 3
+    payloadBlocks: 24 # 1536 int8 bytes per chunk
+    respBase: 27
+    respBlocks: 3 # 11 Top-K hits per shard
+  resources:
+    requests:
+      cpu: 50m
+      memory: 8Mi
+    limits:
+      cpu: 500m
+      memory: 32Mi
+
+# --- La Roca PubSub (optional add-on Deployment + Service) ---------------------
+pubsub:
+  enabled: false
+  image:
+    repository: blockmaker/la-roca-pubsub
+    tag: "v2.0.0"
+    pullPolicy: IfNotPresent
+  msgSize: "1024" # Slot v2 needs ROCK_MSG_SIZE >= the 73B preamble + key
+  maxMsgs: "65536"
+  service:
+    port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+
+# --- Persistence for the dataset slab + WAL -----------------------------------
+persistence:
+  enabled: true
+  existingClaim: "" # reuse a pre-populated (read-only) dataset claim
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  storageClass: ""
+
+# --- Pod / scheduling ----------------------------------------------------------
+podAnnotations: {}
+podLabels: {}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+podSecurityContext:
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 64Mi
+  limits:
+    cpu: "2"
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Probes against the real HTTP plane (the scratch image has no shell).
+probes:
+  liveness:
+    enabled: true
+    path: /v1/health/live
+    initialDelaySeconds: 2
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /v1/health/ready
+    initialDelaySeconds: 1
+    periodSeconds: 5

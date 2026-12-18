@@ -1,0 +1,26 @@
+apiVersion: v2
+name: blockvector
+description: >-
+  BlockVector v2.0.0 - bare-metal vector search engine written in pure x86_64
+  Assembly (NASM): zero libc, zero heap, one static ELF. Serves the /v1 REST
+  API, publishes RED telemetry to La Roca PubSub or Concrete SHM, and can
+  ingest/searches through the Concrete zero-copy SHM data plane.
+type: application
+version: 2.0.0
+appVersion: "v2.0.0"
+kubeVersion: ">=1.20.0-0"
+home: https://github.com/blockmaker/blockvector
+icon: https://hub.docker.com/r/blockmaker/blockvector
+keywords:
+  - vector-search
+  - assembly
+  - avx2
+  - simd
+  - low-latency
+  - concrete
+  - shared-memory
+maintainers:
+  - name: BlockMaker S.R.L.
+    email: fernando.mancuso@blockmaker.net
+sources:
+  - https://github.com/blockmaker/blockvector

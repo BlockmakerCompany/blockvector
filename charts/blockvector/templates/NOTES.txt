@@ -1,0 +1,24 @@
+BlockVector {{ .Chart.AppVersion }} installed as "{{ .Release.Name }}".
+
+HTTP API (in-cluster):
+  http://{{ include "blockvector.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+
+Port-forward for local use:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "blockvector.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+
+Smoke test:
+  curl http://localhost:{{ .Values.service.port }}/v1/health/live
+  curl -X POST http://localhost:{{ .Values.service.port }}/v1/search \
+       -H 'Content-Type: application/json' \
+       -d '{"query":[0.1,0.2,0.3],"top_k":2}'
+
+Resource shape:
+  - dataset/WAL : {{ if .Values.persistence.existingClaim }}existing claim {{ .Values.persistence.existingClaim }}{{ else if .Values.persistence.enabled }}PVC {{ include "blockvector.fullname" . }}-data ({{ .Values.persistence.size }}){{ else }}emptyDir (ephemeral!){{ end }}
+  - shards      : count {{ .Values.shards.count }}, this node id {{ .Values.shards.id }}
+  - telemetry   : {{ .Values.telemetry.mode }}{{ if eq .Values.telemetry.mode "concrete" }} (BVM2 block {{ .Values.concrete.telemetryBlock }}){{ end }}
+  - data plane  : {{ if .Values.concrete.dataPlane.enabled }}BVC2 enabled (cmd block {{ .Values.concrete.dataPlane.cmdBlock }}, payload {{ .Values.concrete.dataPlane.payloadBase }}..{{ add (int .Values.concrete.dataPlane.payloadBase) (int .Values.concrete.dataPlane.payloadBlocks) | add -1 }}, resp {{ .Values.concrete.dataPlane.respBase }}+){{ else }}disabled{{ end }}
+  - concrete    : {{ if .Values.concrete.enabled }}sidecar on UDP {{ .Values.concrete.port }} (wake-up {{ add (.Values.concrete.port | int) 1 }}){{ else }}not deployed{{ end }}
+  - pubsub      : {{ if .Values.pubsub.enabled }}add-on Deployment/Service {{ include "blockvector.fullname" . }}-pubsub:{{ .Values.pubsub.service.port }}{{ else if .Values.telemetry.pubsubAddress }}external {{ .Values.telemetry.pubsubAddress }}{{ else }}not configured{{ end }}
+
+Horizontal scaling is shared-nothing: run one release per shard with its own
+persistence and matching shards.count/shards.id (see CONCRETE_INTEGRATION.md).

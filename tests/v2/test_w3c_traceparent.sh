@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# ============================================================================
+# BlockVector v2.0.0 - T5.3.1 driver: boots the engine on a fixture dataset
+# and runs the W3C traceparent propagation / fallback matrix.
+# ============================================================================
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+
+BIN=./bin/blockvector
+PORT=${T531_PORT:-8101}
+fail() { echo "T5.3.1 FAIL: $1"; exit 1; }
+[ -x "$BIN" ] || fail "binary $BIN missing (run make build-v2)"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/bv_tp.XXXXXX")
+head -c 15728640 /dev/zero > "$tmp/ds.bin"
+env BLOCKVECTOR_DIMENSIONS=1536 BLOCKVECTOR_FILENAME="$tmp/ds.bin" \
+    BLOCKVECTOR_PORT=":$PORT" "$BIN" >/dev/null 2>&1 &
+pid=$!
+trap 'kill -9 "$pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+
+ready=0
+for _ in $(seq 1 50); do
+    if python3 -c "import socket; socket.create_connection(('127.0.0.1', $PORT), 0.2)" 2>/dev/null; then
+        ready=1; break
+    fi
+    sleep 0.1
+done
+[ "$ready" -eq 1 ] || fail "engine never accepted connections on :$PORT"
+
+python3 tests/v2/test_w3c_traceparent.py "$PORT" || fail "traceparent matrix failed"
+echo "T5.3.1 PASS (driver)"

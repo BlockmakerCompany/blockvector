@@ -1,0 +1,6 @@
+src/handlers/json_util.asm
+src/handlers/query_array_scan.asm
+src/handlers/parse_float32.asm
+src/handlers/parse_exponent.asm
+src/simd/quantize_avx2.asm
+src/boot/boot_env_value.asm

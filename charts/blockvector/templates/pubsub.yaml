@@ -1,0 +1,54 @@
+{{- if .Values.pubsub.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "blockvector.fullname" . }}-pubsub
+  labels:
+    {{- include "blockvector.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pubsub
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "blockvector.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: pubsub
+  template:
+    metadata:
+      labels:
+        {{- include "blockvector.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: pubsub
+    spec:
+      containers:
+        - name: pubsub
+          image: "{{ .Values.pubsub.image.repository }}:{{ .Values.pubsub.image.tag }}"
+          imagePullPolicy: {{ .Values.pubsub.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: ROCK_MSG_SIZE
+              value: {{ .Values.pubsub.msgSize | quote }}
+            - name: ROCK_MAX_MSGS
+              value: {{ .Values.pubsub.maxMsgs | quote }}
+          resources:
+            {{- toYaml .Values.pubsub.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "blockvector.fullname" . }}-pubsub
+  labels:
+    {{- include "blockvector.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pubsub
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "blockvector.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: pubsub
+  ports:
+    - name: http
+      port: {{ .Values.pubsub.service.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}

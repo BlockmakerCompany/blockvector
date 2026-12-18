@@ -1,0 +1,27 @@
+# ============================================================================
+# BlockVector v2.0.0 — production deployment (Story 2.9).
+#
+# The server boots an empty WAL/store cleanly on first boot (Epic 3), so
+# there is NO dataset-generator container: `make setup` seeds ./data with
+# tests/v2/fixtures/gen_vectors.py when a pre-populated snapshot is wanted.
+# ============================================================================
+services:
+  server:
+    container_name: blockvector-server
+    image: blockmaker/blockvector:2.0.0
+    ports:
+      - "8080:8080"
+    environment:
+      - BLOCKVECTOR_LOG_LEVEL=INFO
+      - BLOCKVECTOR_PORT=:8080
+      - BLOCKVECTOR_FILENAME=/app/data/blockvector.bin
+      - BLOCKVECTOR_DIMENSIONS=1536
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    networks:
+      - blockvector-net
+
+networks:
+  blockvector-net:
+    driver: bridge

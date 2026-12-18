@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "blockvector.fullname" . }}
+  labels:
+    {{- include "blockvector.labels" . | nindent 4 }}
+data:
+  BLOCKVECTOR_PORT: ":{{ .Values.config.httpPort }}"
+  BLOCKVECTOR_FILENAME: "{{ .Values.config.dataDir }}/blockvector.bin"
+  BLOCKVECTOR_DIMENSIONS: {{ .Values.config.dimensions | quote }}
+  BLOCKVECTOR_MAX_VECTORS: {{ .Values.config.maxVectors | quote }}
+  BLOCKVECTOR_LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  BLOCKVECTOR_LOG_OUTPUT: {{ .Values.config.logOutput | quote }}
+  BLOCKVECTOR_COMPACT_THRESHOLD: {{ .Values.config.compactThreshold | quote }}
+  BLOCKVECTOR_MAX_CONNS: {{ .Values.config.maxConns | quote }}
+  BLOCKVECTOR_MAX_INFLIGHT: {{ .Values.config.maxInflight | quote }}
+  BLOCKVECTOR_NODE_ID: {{ .Values.config.nodeId | quote }}
+  BLOCKVECTOR_METRICS_INTERVAL: {{ .Values.config.metricsIntervalMs | quote }}
+  BLOCKVECTOR_WAL_SYNC_MODE: {{ .Values.config.walSyncMode | quote }}
+  BLOCKVECTOR_SHARD_COUNT: {{ .Values.shards.count | quote }}
+  BLOCKVECTOR_SHARD_ID: {{ .Values.shards.id | quote }}
+  BLOCKVECTOR_TELEMETRY_MODE: {{ .Values.telemetry.mode | quote }}
+  BLOCKVECTOR_PUBSUB_TOPIC: {{ .Values.telemetry.pubsubTopic | quote }}
+  {{- $addr := include "blockvector.pubsubAddr" . }}
+  {{- if $addr }}
+  BLOCKVECTOR_PUBSUB_ADDR: {{ $addr | quote }}
+  {{- end }}
+  {{- if or .Values.concrete.enabled (eq .Values.telemetry.mode "concrete") .Values.concrete.dataPlane.enabled }}
+  CONCRETE_SHM: {{ .Values.concrete.shmPath | quote }}
+  CONCRETE_PORT: {{ .Values.concrete.port | quote }}
+  BLOCKVECTOR_CONCRETE_BLOCK: {{ .Values.concrete.telemetryBlock | quote }}
+  BLOCKVECTOR_CONCRETE_ALLOW_GRID_BLOCKS: {{ ternary "1" "0" .Values.concrete.allowGridBlocks | quote }}
+  {{- end }}
+  {{- if .Values.concrete.dataPlane.enabled }}
+  BLOCKVECTOR_CONCRETE_DATA_ENABLED: "1"
+  BLOCKVECTOR_CONCRETE_CMD_BLOCK: {{ .Values.concrete.dataPlane.cmdBlock | quote }}
+  BLOCKVECTOR_CONCRETE_PAYLOAD_BASE: {{ .Values.concrete.dataPlane.payloadBase | quote }}
+  BLOCKVECTOR_CONCRETE_PAYLOAD_BLOCKS: {{ .Values.concrete.dataPlane.payloadBlocks | quote }}
+  BLOCKVECTOR_CONCRETE_RESP_BASE: {{ .Values.concrete.dataPlane.respBase | quote }}
+  BLOCKVECTOR_CONCRETE_RESP_BLOCKS: {{ .Values.concrete.dataPlane.respBlocks | quote }}
+  {{- end }}

@@ -6,6 +6,9 @@ data/
 # --- Binaries & Build Artifacts ---
 # Local compiled binaries
 /bin/
+/build/
+__pycache__/
+*.pyc
 blockvector-server
 blockvector-cli
 /cmd/blockvector-cli/blockvector-cli

@@ -1,0 +1,66 @@
+# ============================================================================
+# BlockVector v2.0.0 — integration stack (AGENTS.md: real services, internal
+# network, deterministic cleanup, no host ports, no custom mocks).
+#
+#   docker compose -f tests/docker-compose.test.yml -p laroca-test up \
+#       --build --abort-on-container-exit --exit-code-from tests
+#
+# The tests service runs the full tests/v2/run_v2_tests.sh suite inside the
+# internal network; micro-pubsub is the REAL La Roca broker built from its
+# own repository at a fixed subnet IP (the engine parses numbers-and-dots).
+# PubSub 2.0.0 stores Slot v2 records (73B preamble + key), so ROCK_MSG_SIZE
+# is raised to 1024 to leave room for the RED telemetry JSON contract.
+# ============================================================================
+services:
+  micro-pubsub:
+    build:
+      context: ../../la-roca-pubsub
+    environment:
+      - ROCK_MSG_SIZE=1024
+      - ROCK_MAX_MSGS=65536
+    networks:
+      roca:
+        ipv4_address: 172.29.0.2
+
+  concrete:
+    build:
+      context: ../../concrete
+    environment:
+      - CONCRETE_PORT=9090
+      - CONCRETE_SHM=/dev/shm/concrete.data
+    volumes:
+      - concrete-shm:/dev/shm
+    networks:
+      roca:
+        ipv4_address: 172.29.0.4
+
+  tests:
+    build:
+      context: ..
+      dockerfile: tests/v2/Dockerfile
+    security_opt:
+      - seccomp=unconfined        # strace + sched affinity tests
+    environment:
+      - BLOCKVECTOR_PUBSUB_ADDR=172.29.0.2:8080
+      - BLOCKVECTOR_TELEMETRY_MODE=pubsub
+      - BLOCKVECTOR_METRICS_INTERVAL=100
+      - CONCRETE_SHM=/dev/shm/concrete.data
+    volumes:
+      - concrete-shm:/dev/shm
+    networks:
+      roca:
+        ipv4_address: 172.29.0.3
+    depends_on:
+      - micro-pubsub
+      - concrete
+
+networks:
+  roca:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.29.0.0/24
+
+volumes:
+  concrete-shm:
